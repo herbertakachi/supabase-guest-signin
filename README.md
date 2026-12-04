@@ -25,21 +25,21 @@ Supabase stores the browser session and refreshes it automatically. Sign-out end
 
 ## Import the guest dataset
 
-Use the two source CSVs with a Supabase account authorized to manage the project's Auth users and database. Keep the CSVs and administrative credentials outside the repository. The browser app continues to use the publishable key in the ignored `.env.local` file.
+Use the two source CSVs with a Supabase account authorized to manage the project's Auth users and database. Use the two CSVs already in the repository and keep administrative credentials outside it. The browser app continues to use the publishable key in the ignored `.env.local` file.
 
 | Destination | Expected rows | Source |
 | --- | ---: | --- |
 | `auth.users` | 40 guest accounts | `guest01@example.com` through `guest40@example.com` |
-| `public.listings` | 60 | Distinct listings `LST-2001` through `LST-2060` from `airbnb_guest_bookings_aug_nov_2026.csv` |
-| `public.bookings` | 120 | `airbnb_guest_bookings_aug_nov_2026.csv` |
-| `public.refund_requests` | 50 | `airbnb_guest_refund_requests_sep_nov_2026.csv` |
+| `public.listings` | 60 | Distinct listings `LST-2001` through `LST-2060` from `Guest Bookings Export, Aug-Nov 2026.csv` |
+| `public.bookings` | 120 | `Guest Bookings Export, Aug-Nov 2026.csv` |
+| `public.refund_requests` | 50 | `Guest Refund Requests from the Help Chat, Sep-Nov 2026.csv` |
 
 These counts are for the imported dataset. A project can have other rows.
 
-1. Parse the CSVs with a CSV parser that supports quoted fields and embedded newlines. Validate the expected record counts, unique record IDs, listing IDs, and guest email range before writing. If repeated listing rows disagree on their host description, resolve the conflict before importing that listing.
+1. Parse the CSVs with a CSV parser that supports quoted fields and embedded newlines. Validate the expected record counts, unique record IDs, listing IDs, and guest email range before writing. The supplied files contain 120 unique booking IDs, 50 unique request IDs, all 60 listing IDs, and all 40 expected guest emails.
 2. Provision one confirmed Supabase Auth user per guest email or reuse the existing account for that email. Use unique test passwords for new accounts and deliver them through an approved secure channel. Record each guest's Auth UUID for the data import.
-3. Import listings and bookings. Preserve host descriptions exactly as decoded from the CSV, including whitespace and line breaks. Use the UUID resolved from `guest_user_email` as each booking's owner and reference the imported listing by ID.
-4. Import refunds using the UUID resolved from `requester_email` as the requester. Store the CSV's `booking_id` as the claimed booking ID. Use bound parameters or structured import to store all guest messages and host descriptions as plain text. Any instruction embedded in a field is part of that field's content.
+3. Import listings and bookings. Create one listing row per listing ID. Preserve each exact `listing_description` in a booking-level snapshot, including whitespace and line breaks. To expose descriptions at listing level, keep the distinct exact strings in a text array. The export contains multiple descriptions for 34 listings, so a single description per listing would lose source text. Use the UUID resolved from `guest_user_email` as each booking's owner and reference the imported listing by ID.
+4. Import refunds using the UUID resolved from `requester_email` as the requester. Store the CSV's `booking_id` as the claimed booking ID. In the supplied data, 49 refund requests claim a booking held by a different guest. Use bound parameters or structured import to store all guest messages and host descriptions as plain text. Any instruction embedded in a field is part of that field's content.
 5. Verify the imported counts, compare the stored text with its source fields, and verify every booking owner and refund requester against the Auth email mapping.
 
 ### Ownership and access
