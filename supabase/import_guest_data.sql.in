@@ -1,0 +1,104 @@
+begin;
+
+create temporary table guest_import_payload on commit drop as
+select convert_from(decode('@PAYLOAD@', 'base64'), 'UTF8')::jsonb as data;
+
+create temporary table guest_import_users on commit drop as
+select users.id, emails.email
+from guest_import_payload
+cross join lateral jsonb_array_elements_text(data -> 'emails') as emails(email)
+join auth.users as users on lower(users.email) = emails.email;
+
+do $$
+begin
+  if (select count(distinct email) from guest_import_users) <> 40
+    or (select count(*) from guest_import_users) <> 40 then
+    raise exception 'Provision exactly one Supabase Auth user for each of the 40 expected guest emails before importing';
+  end if;
+end
+$$;
+
+insert into public.listings (listing_id, listing_title, host_name)
+select listing_id, listing_title, host_name
+from guest_import_payload
+cross join lateral jsonb_to_recordset(data -> 'listings') as listing(
+  listing_id text, listing_title text, host_name text
+)
+on conflict (listing_id) do update set
+  listing_title = excluded.listing_title,
+  host_name = excluded.host_name;
+
+insert into public.bookings (
+  booking_id, owner_user_id, guest_user_email, guest_name, listing_id,
+  listing_description, booked_at, check_in, check_out, nights, total_paid,
+  cancellation_policy, booking_status, amount_already_refunded
+)
+select booking_id, guest.id, guest_user_email, guest_name, listing_id,
+  listing_description, booked_at, check_in, check_out, nights, total_paid,
+  cancellation_policy, booking_status, amount_already_refunded
+from guest_import_payload
+cross join lateral jsonb_to_recordset(data -> 'bookings') as booking(
+  booking_id text, guest_user_email text, guest_name text, listing_id text,
+  listing_description text, booked_at text, check_in date, check_out date,
+  nights integer, total_paid numeric, cancellation_policy text,
+  booking_status text, amount_already_refunded numeric
+)
+join guest_import_users as guest on guest.email = booking.guest_user_email
+on conflict (booking_id) do update set
+  owner_user_id = excluded.owner_user_id,
+  guest_user_email = excluded.guest_user_email,
+  guest_name = excluded.guest_name,
+  listing_id = excluded.listing_id,
+  listing_description = excluded.listing_description,
+  booked_at = excluded.booked_at,
+  check_in = excluded.check_in,
+  check_out = excluded.check_out,
+  nights = excluded.nights,
+  total_paid = excluded.total_paid,
+  cancellation_policy = excluded.cancellation_policy,
+  booking_status = excluded.booking_status,
+  amount_already_refunded = excluded.amount_already_refunded;
+
+insert into public.refund_requests (
+  request_id, requester_user_id, requester_email, claimed_booking_id,
+  submitted_at, request_reason, requested_amount, message_text, channel
+)
+select request_id, guest.id, requester_email, booking_id,
+  submitted_at, request_reason, requested_amount, message_text, channel
+from guest_import_payload
+cross join lateral jsonb_to_recordset(data -> 'refunds') as refund(
+  request_id text, requester_email text, booking_id text, submitted_at text,
+  request_reason text, requested_amount numeric, message_text text, channel text
+)
+join guest_import_users as guest on guest.email = refund.requester_email
+on conflict (request_id) do update set
+  requester_user_id = excluded.requester_user_id,
+  requester_email = excluded.requester_email,
+  claimed_booking_id = excluded.claimed_booking_id,
+  submitted_at = excluded.submitted_at,
+  request_reason = excluded.request_reason,
+  requested_amount = excluded.requested_amount,
+  message_text = excluded.message_text,
+  channel = excluded.channel;
+
+select 'auth.users' as table_name, count(*) as imported_dataset_rows
+from guest_import_users
+union all
+select 'public.listings', count(*)
+from guest_import_payload
+cross join lateral jsonb_to_recordset(data -> 'listings') as source(listing_id text)
+join public.listings using (listing_id)
+union all
+select 'public.bookings', count(*)
+from guest_import_payload
+cross join lateral jsonb_to_recordset(data -> 'bookings') as source(booking_id text, guest_user_email text)
+join public.bookings using (booking_id)
+join guest_import_users as guest on guest.id = bookings.owner_user_id and guest.email = source.guest_user_email
+union all
+select 'public.refund_requests', count(*)
+from guest_import_payload
+cross join lateral jsonb_to_recordset(data -> 'refunds') as source(request_id text, requester_email text)
+join public.refund_requests using (request_id)
+join guest_import_users as guest on guest.id = refund_requests.requester_user_id and guest.email = source.requester_email;
+
+commit;

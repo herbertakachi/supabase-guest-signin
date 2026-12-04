@@ -36,15 +36,25 @@ Use the two source CSVs with a Supabase account authorized to manage the project
 
 These counts are for the imported dataset. A project can have other rows.
 
-1. Parse the CSVs with a CSV parser that supports quoted fields and embedded newlines. Validate the expected record counts, unique record IDs, listing IDs, and guest email range before writing. The supplied files contain 120 unique booking IDs, 50 unique request IDs, all 60 listing IDs, and all 40 expected guest emails.
-2. Provision one confirmed Supabase Auth user per guest email or reuse the existing account for that email. Use unique test passwords for new accounts and deliver them through an approved secure channel. Record each guest's Auth UUID for the data import.
-3. Import listings and bookings. Create one listing row per listing ID. Preserve each exact `listing_description` in a booking-level snapshot, including whitespace and line breaks. To expose descriptions at listing level, keep the distinct exact strings in a text array. The export contains multiple descriptions for 34 listings, so a single description per listing would lose source text. Use the UUID resolved from `guest_user_email` as each booking's owner and reference the imported listing by ID.
-4. Import refunds using the UUID resolved from `requester_email` as the requester. Store the CSV's `booking_id` as the claimed booking ID. In the supplied data, 49 refund requests claim a booking held by a different guest. Use bound parameters or structured import to store all guest messages and host descriptions as plain text. Any instruction embedded in a field is part of that field's content.
-5. Verify the imported counts, compare the stored text with its source fields, and verify every booking owner and refund requester against the Auth email mapping.
+1. In **Authentication → Users**, create or reuse one confirmed user per guest email. Use Supabase Auth's dashboard or its Admin API. Set a unique test password for any dummy account you need to sign in with. The import resolves users by email and stops if any expected account is missing or ambiguous.
+2. For a project where the three destination tables have yet to be created, run [the schema migration](supabase/migrations/20261204190000_guest_data.sql) using the Supabase SQL Editor or your migration workflow. If the tables already exist, compare their columns, constraints and policies to the migration before applying anything. The migration will refuse to create a table that already exists.
+3. From the repository root, generate the import with Python 3. On Windows, use `py -3` if `python` is unavailable.
+
+   ```sh
+   python scripts/generate_guest_import.py guest-import.generated.sql
+   ```
+
+4. Open the generated SQL in the Supabase SQL Editor and run it as an administrator. It validates the Auth email mapping, writes the three tables in a single transaction, and returns dataset row counts. It updates rows with the same IDs on reruns. The generated file is ignored by Git.
+
+The importer stores each exact `listing_description` on its booking. This preserves the different description variants for 34 listings while keeping one listing row per ID. Refund messages are also preserved verbatim. CSV text is parsed and encoded into SQL as data.
 
 ### Ownership and access
 
-For guest-facing access, use row-level security to match `auth.uid()` against the booking's owner UUID or the refund's requester UUID. A refund's claimed booking ID grants no access to the booking and does not determine who owns the refund. Before taking any action that requires booking ownership, look up the booking independently and verify that its owner UUID matches the authenticated guest. Test this with two guest accounts by checking that one guest cannot see the other's booking by claiming its ID in a refund request.
+The trusted source for booking ownership is **`guest_user_email` in the bookings CSV**. The importer resolves it to a Supabase Auth UUID and stores it in `bookings.owner_user_id`. The database authorizes access when that UUID matches the signed-in guest's `auth.uid()`.
+
+Refund ownership comes from **`requester_email`**, resolved independently into `refund_requests.requester_user_id`. The refund CSV's `booking_id` is stored as `claimed_booking_id` and grants no access. For example, `RR-5001` belongs to `guest07@example.com` and claims `BKG-10012`. That booking belongs to `guest12@example.com`. Guest 07 can read their refund request, while guest 12 can read the booking.
+
+For support actions that require booking ownership, check the booking's `owner_user_id` against the authenticated guest's UUID before returning booking details or acting on the booking. The migration enables row-level security on all three tables and limits guest reads to their bookings, their refund requests, and listings they have booked.
 
 ## Checks
 
