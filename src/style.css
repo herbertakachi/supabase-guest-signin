@@ -1,0 +1,60 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color-scheme: light;
+  color: #211e2b;
+  background: #f3f1f8;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  display: grid;
+  min-height: 100vh;
+  margin: 0;
+  padding: 24px;
+  place-items: center;
+}
+
+.panel {
+  width: min(100%, 420px);
+  padding: clamp(24px, 6vw, 36px);
+  border: 1px solid #ddd8eb;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 12px 44px #281c4410;
+}
+
+h1 { margin: 0 0 28px; font-size: 2rem; }
+.field { margin-bottom: 18px; }
+label { display: block; margin-bottom: 6px; font-weight: 600; }
+
+input, button {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 9px;
+  font: inherit;
+}
+
+input { padding: 10px 12px; border: 1px solid #898298; }
+
+button {
+  margin-top: 6px;
+  border: 0;
+  background: #513593;
+  color: white;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) { background: #3e2778; }
+button:disabled { opacity: .65; cursor: wait; }
+:focus-visible { outline: 3px solid #7756c0; outline-offset: 3px; }
+
+#message {
+  padding: 12px;
+  border-radius: 9px;
+  background: #fff0f1;
+  color: #872437;
+}
+
+#guest-email { overflow-wrap: anywhere; }
