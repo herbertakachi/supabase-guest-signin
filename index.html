@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Guest sign-in</title>
+  </head>
+  <body>
+    <main class="panel">
+      <h1>Guest sign-in</h1>
+      <p id="status" role="status">Checking your session…</p>
+      <p id="message" role="alert" hidden></p>
+      <form id="sign-in" hidden>
+        <div class="field">
+          <label for="email">Email address</label>
+          <input id="email" name="email" type="email" autocomplete="username" required>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button id="submit" type="submit">Sign in</button>
+      </form>
+      <section id="account" aria-label="Guest session" hidden>
+        <p>Signed in as <strong id="guest-email"></strong></p>
+        <button id="sign-out" type="button">Sign out</button>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
